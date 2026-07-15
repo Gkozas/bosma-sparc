@@ -13,14 +13,14 @@ plt.rcParams.update({
     "xtick.top": True, "ytick.right": True, "legend.frameon": False,
     "pdf.fonttype": 42})
 
-from sparc_data import load_galaxies
+from sparc_data import load_galaxies, vbar2, sq
 gals=[a for _,a in load_galaxies()]
 
 def fit_gamma(gl, UD, UB):
     vo=np.concatenate([a[:,1] for a in gl])
-    vl2=np.concatenate([a[:,3]**2+UD*a[:,4]**2+UB*a[:,5]**2 for a in gl])
-    vg2=np.concatenate([a[:,3]**2 for a in gl])
-    f=lambda g: np.sum((vo-np.sqrt(vl2+g**2*vg2))**2)
+    vl2=np.concatenate([sq(a[:,3])+UD*a[:,4]**2+UB*a[:,5]**2 for a in gl])
+    vg2=np.concatenate([sq(a[:,3]) for a in gl])
+    f=lambda g: np.sum((vo-np.sqrt(np.maximum(vl2+g**2*vg2,0)))**2)
     r=minimize_scalar(f,bounds=(0,10),method="bounded")
     return r.x, 1-r.fun/np.sum((vo-vo.mean())**2)
 
@@ -48,9 +48,9 @@ gvals=[r[0] for r in res]; r2s=[r[1] for r in res]
 fig,ax=plt.subplots(figsize=(3.5,2.6))
 ax.plot(Ug,gvals,"o-",color="k",ms=3.5,lw=1)
 ax.axvline(0.5,color="0.6",ls=":",lw=0.9)
-ax.axvspan(0.69-0.03,0.69+0.03,color="0.88",zorder=0)
-ax.plot([0.69],[2.894],"s",color="k",ms=6,mfc="white",mew=1.2)
-ax.annotate("joint fit",(0.69,2.894),xytext=(0.78,3.15),fontsize=8,
+ax.axvspan(0.70-0.032,0.70+0.032,color="0.88",zorder=0)
+ax.plot([0.70],[2.865],"s",color="k",ms=6,mfc="white",mew=1.2)
+ax.annotate("joint fit",(0.70,2.865),xytext=(0.78,3.15),fontsize=8,
             arrowprops=dict(arrowstyle="-",lw=0.7,color="0.4"))
 ax.text(0.505,3.72,"fiducial 0.5",fontsize=7.5,color="0.45",rotation=90,va="top")
 ax.set_xlabel(r"$\Upsilon_{\rm d}\,[3.6\,\mu{\rm m}]$")
@@ -64,10 +64,10 @@ plt.savefig("figures/fig_upsilon.pdf")
 print("fig2 done; joint marker at (0.69, 2.894)")
 
 # ============ FIG 3: gas fraction vs excess ratio (joint conv.) ============
-UD,UB=0.69,1.4*0.69
+UD,UB=0.70,1.4*0.70
 fg,ex=[],[]
 for a in gals:
-    vo=a[:,1]; vl2=a[:,3]**2+UD*a[:,4]**2+UB*a[:,5]**2; vg2=a[:,3]**2
+    vo=a[:,1]; vl2=sq(a[:,3])+UD*a[:,4]**2+UB*a[:,5]**2; vg2=sq(a[:,3])
     m=(vo**2>vl2)&(vo>5)&(vl2>0)
     if m.sum()<3: continue
     ex.append(np.mean(np.sqrt(vo[m]**2-vl2[m])/np.maximum(vo[m],1)))
@@ -84,8 +84,7 @@ ax.errorbar(cx,cy,yerr=cyerr,fmt="s-",color="k",ms=5,lw=1.1,capsize=2,zorder=5)
 ax.set_xlabel(r"gas fraction $f_{\rm gas}=\langle V_{\rm gas}^2/V_{\rm bar}^2\rangle$")
 ax.set_ylabel(r"excess ratio $\langle\sqrt{V_{\rm obs}^2-V_{\rm bar}^2}/V_{\rm obs}\rangle$")
 ax.text(0.55,0.16,rf"$\rho_S = {rho:.3f}$",transform=ax.transAxes,fontsize=9)
-ax.text(0.55,0.07,rf"$p = {p:.0e}$".replace("e-","\\times 10^{-").replace("$p = 3","$p = 3$$")\
-        if False else rf"$p = 3.1\times10^{{-23}}$",transform=ax.transAxes,fontsize=8,color="0.35")
+ax.text(0.55,0.07,r"$p = 1.5\times10^{-22}$",transform=ax.transAxes,fontsize=8,color="0.35")
 plt.tight_layout(pad=0.4)
 plt.savefig("figures/fig_gas.pdf")
 print(f"fig3: N={len(fg)}, rho={rho:.3f}, p={p:.1e}, quartiles={[round(c,3) for c in cy]}")

@@ -12,7 +12,7 @@ Usage:  python analysis.py            (downloads SPARC data if absent)
 import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy import stats
-from sparc_data import load_galaxies, vbar2
+from sparc_data import load_galaxies, vbar2, sq
 
 RNG_BOOT, RNG_JOINT = 42, 7          # seeds used for the paper
 B_BOOT, B_JOINT = 2000, 400          # bootstrap sizes used for the paper
@@ -24,12 +24,12 @@ N = len(gals)
 def pooled(gl, Ud):
     vo = np.concatenate([a[:, 1] for _, a in gl])
     vl2 = np.concatenate([vbar2(a, Ud) for _, a in gl])
-    vg2 = np.concatenate([a[:, 3]**2 for _, a in gl])
+    vg2 = np.concatenate([sq(a[:, 3]) for _, a in gl])
     return vo, vl2, vg2
 
 def fit_gamma(gl, Ud):
     vo, vl2, vg2 = pooled(gl, Ud)
-    f = lambda g: np.sum((vo - np.sqrt(vl2 + g**2 * vg2))**2)
+    f = lambda g: np.sum((vo - np.sqrt(np.maximum(vl2 + g**2 * vg2, 0)))**2)
     r = minimize_scalar(f, bounds=(0, 10), method="bounded")
     ss = np.sum((vo - vo.mean())**2)
     r2N = 1 - np.sum((vo - np.sqrt(vl2))**2) / ss
@@ -43,7 +43,7 @@ print(f"gamma = {g0:.3f}, R^2 = {r2:.3f}")
 
 vo, vl2, vg2 = pooled(gals, 0.5)
 ev = np.concatenate([np.maximum(a[:, 2], 1) for _, a in gals])
-fw = lambda g: np.sum(((vo - np.sqrt(vl2 + g**2 * vg2)) / ev)**2)
+fw = lambda g: np.sum(((vo - np.sqrt(np.maximum(vl2 + g**2 * vg2, 0))) / ev)**2)
 gw = minimize_scalar(fw, bounds=(0, 10), method="bounded").x
 print(f"error-weighted gamma = {gw:.2f}")
 
@@ -66,7 +66,7 @@ def joint(gl):
     best = (1e18, None, None)
     for U in Ugrid:
         vo, vl2, vg2 = pooled(gl, U)
-        f = lambda g: np.sum((vo - np.sqrt(vl2 + g**2 * vg2))**2)
+        f = lambda g: np.sum((vo - np.sqrt(np.maximum(vl2 + g**2 * vg2, 0)))**2)
         r = minimize_scalar(f, bounds=(0, 10), method="bounded")
         if r.fun < best[0]:
             best = (r.fun, U, r.x)
@@ -89,7 +89,7 @@ print("\n=== Sect. 5.1: gas-fraction correlation (at joint convention) ===")
 UD = Uj
 fg, ex = [], []
 for _, a in gals:
-    v = a[:, 1]; l2 = vbar2(a, UD); g2 = a[:, 3]**2
+    v = a[:, 1]; l2 = vbar2(a, UD); g2 = sq(a[:, 3])
     m = (v**2 > l2) & (v > 5) & (l2 > 0)
     if m.sum() < 3:
         continue
@@ -112,10 +112,10 @@ print(f"quartile means: {[round(x,2) for x in qm]}")
 print("\n=== Sect. 5.2: mass trend ===")
 gi, vmax = [], []
 for _, a in gals:
-    v = a[:, 1]; l2 = vbar2(a, UD); g2 = a[:, 3]**2
+    v = a[:, 1]; l2 = vbar2(a, UD); g2 = sq(a[:, 3])
     if not ((v**2 > l2).mean() > 0.3 and np.sqrt(g2).max() > 5):
         continue
-    fl = lambda g: np.sum((v - np.sqrt(l2 + g**2 * g2))**2)
+    fl = lambda g: np.sum((v - np.sqrt(np.maximum(l2 + g**2 * g2, 0)))**2)
     g = minimize_scalar(fl, bounds=(0, 30), method="bounded").x
     if 0.01 < g < 29:
         gi.append(g); vmax.append(np.sqrt(l2).max())
@@ -128,7 +128,7 @@ print(f"rho(gamma_i, Vmax) = {r1:.2f} (p = {p1:.1e}); "
       f"log-log slope = {sl:.2f} +/- {se:.2f}")
 res, vm2 = [], []
 for _, a in gals:
-    v = a[:, 1]; l2 = vbar2(a, UD); g2 = a[:, 3]**2
+    v = a[:, 1]; l2 = vbar2(a, UD); g2 = sq(a[:, 3])
     res.append(np.mean((v - np.sqrt(l2 + gj**2 * g2)) / np.maximum(v, 1)))
     vm2.append(np.sqrt(l2).max())
 r2t, p2t = stats.spearmanr(res, vm2)
@@ -140,7 +140,7 @@ gdag = 1.2e-10
 rar = lambda gb: gb / (1 - np.exp(-np.sqrt(gb / gdag)))
 EXg, DR, FG2, GB = [], [], [], []
 for _, a in gals:
-    r_ = a[:, 0]; v = a[:, 1]; l2 = vbar2(a, UD); g2 = a[:, 3]**2
+    r_ = a[:, 0]; v = a[:, 1]; l2 = vbar2(a, UD); g2 = sq(a[:, 3])
     m = (v**2 > l2) & (v > 5) & (l2 > 0) & (r_ > 0)
     if m.sum() < 3:
         continue
@@ -170,7 +170,7 @@ def rss_mond(a0):
 ra = minimize_scalar(lambda x: rss_mond(x * 1e-10), bounds=(0.3, 5),
                      method="bounded")
 a0 = ra.x * 1e-10
-fB = lambda g: np.sum((vo - np.sqrt(vl2 + g**2 * vg2))**2)
+fB = lambda g: np.sum((vo - np.sqrt(np.maximum(vl2 + g**2 * vg2, 0)))**2)
 RSS_B = minimize_scalar(fB, bounds=(0, 10), method="bounded").fun
 print(f"MOND global a0 = {a0:.1e} m/s^2; "
       f"R^2: MOND {1-ra.fun/SS:.3f} vs Bosma {1-RSS_B/SS:.3f}")
@@ -180,7 +180,7 @@ print(f"pooled BIC difference (MOND - Bosma) = "
 
 # =====================================================================
 print("\n=== Sect. 6: boundary of validity (gas-poor end) ===")
-fgAll = np.array([np.mean(a[:, 3]**2 / np.maximum(vbar2(a, 0.5), 1e-6))
+fgAll = np.array([np.mean(sq(a[:, 3]) / np.maximum(vbar2(a, 0.5), 1e-6))
                   for _, a in gals])
 order = np.argsort(fgAll)
 poor, rich = order[:N // 4], order[-(N // 4):]
@@ -195,14 +195,14 @@ cnt = sum(1 for i in poor if abs(outer(gals[i][1], 1.0) - 1) < 0.10)
 print(f"gas-poor quartile within 10% of Newton at Y_d=1: {cnt}/{len(poor)}")
 
 def bestU(a, g, loU=0.3, hiU=0.8):
-    v = a[:, 1]; g2 = a[:, 3]**2
+    v = a[:, 1]; g2 = sq(a[:, 3])
     f = lambda U: np.sum((v - np.sqrt(vbar2(a, U) + g**2 * g2))**2)
     return minimize_scalar(f, bounds=(loU, hiU), method="bounded").x
 Ul = [0.5] * N
 for _ in range(6):
     vo2 = np.concatenate([a[:, 1] for _, a in gals])
     vl22 = np.concatenate([vbar2(a, u) for (_, a), u in zip(gals, Ul)])
-    vg22 = np.concatenate([a[:, 3]**2 for _, a in gals])
+    vg22 = np.concatenate([sq(a[:, 3]) for _, a in gals])
     f = lambda g: np.sum((vo2 - np.sqrt(vl22 + g**2 * vg22))**2)
     gg = minimize_scalar(f, bounds=(0, 10), method="bounded").x
     Ul = [bestU(a, gg) for _, a in gals]
@@ -212,7 +212,7 @@ def meanres(idx, Us, g):
     out = []
     for k in np.where(idx)[0]:
         a = gals[k][1]; v = a[:, 1]
-        out.append(np.mean((v - np.sqrt(vbar2(a, Us[k]) + g**2 * a[:, 3]**2))
+        out.append(np.mean((v - np.sqrt(vbar2(a, Us[k]) + g**2 * sq(a[:, 3])))
                            / np.maximum(v, 1)))
     return np.mean(out)
 r_fix = meanres(half, np.full(N, 0.5), fit_gamma(gals, 0.5)[0])

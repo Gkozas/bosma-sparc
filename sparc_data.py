@@ -43,8 +43,15 @@ def load_galaxies(min_points=5):
     print(f"Loaded {len(gals)} galaxies with >= {min_points} points.")
     return gals
 
+def sq(v):
+    """Sign-preserving square: negative tabulated velocities denote a net
+    outward (centrifugal) contribution and must retain their sign."""
+    import numpy as _np
+    return v * _np.abs(v)
+
 def vbar2(a, Ud, Ub=None):
-    """Baryonic V^2 with disk/bulge mass-to-light ratios (Ub = 1.4 Ud default)."""
+    """Baryonic V^2 with disk/bulge mass-to-light ratios (Ub = 1.4 Ud default).
+    Components enter with sign-preserving squares (v1.1 fix)."""
     if Ub is None:
         Ub = 1.4 * Ud
-    return a[:, 3]**2 + Ud * a[:, 4]**2 + Ub * a[:, 5]**2
+    return sq(a[:, 3]) + Ud * sq(a[:, 4]) + Ub * sq(a[:, 5])
